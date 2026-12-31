@@ -275,13 +275,23 @@ pub fn looks_like_mc_unit(unit: &str) -> bool {
 
 pub fn looks_like_mc_java_cmd(cmdline: &str) -> bool {
     let lower = cmdline.to_ascii_lowercase();
-    lower.contains("minecraft")
-        || lower.contains("fabric-server")
+    // Exclude Minecraft game clients (PrismLauncher, official launcher, MultiMC, etc.)
+    if lower.contains("net.minecraft.client")
+        || lower.contains("--accesstoken")
+        || lower.contains("--assetindex")
+        || lower.contains("prismlauncher")
+        || lower.contains("multimc")
+        || lower.contains("org.prismlauncher")
+    {
+        return false;
+    }
+    lower.contains("fabric-server")
         || lower.contains("paper-")
         || lower.contains("purpur-")
         || lower.contains("spigot")
         || lower.contains("forge")
         || lower.contains("neoforge")
+        || lower.contains("minecraft_server")
         || (lower.contains("server.jar") && lower.contains("nogui"))
 }
 
@@ -372,5 +382,8 @@ mod tests {
         ));
         assert!(looks_like_mc_java_cmd("java -jar paper-1.21.4.jar --nogui"));
         assert!(!looks_like_mc_java_cmd("java -jar jenkins.war"));
+        assert!(!looks_like_mc_java_cmd(
+            "java -Djava.library.path=/home/user/.local/share/PrismLauncher/natives net.minecraft.client.main.Main --accessToken xyz"
+        ));
     }
 }
