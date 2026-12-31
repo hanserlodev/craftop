@@ -1,3 +1,4 @@
+use crate::backend::ServiceStatus;
 use crate::collectors::ServerSnapshot;
 use crate::ui::theme;
 use ratatui::Frame;
@@ -12,6 +13,11 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
         Span::styled("RCON: OK", Style::default().fg(theme::GREEN))
     } else {
         Span::styled("RCON: OFF", Style::default().fg(theme::RED))
+    };
+
+    let status_text = match &snap.status {
+        ServiceStatus::Online { uptime: Some(up) } => format!("● ONLINE ({up}) "),
+        _ => format!("● {} ", snap.status.label()),
     };
 
     let line = Line::from(vec![
@@ -34,7 +40,7 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
         ),
         Span::styled("│ ", Style::default().fg(theme::BORDER)),
         Span::styled(
-            format!("● {} ", snap.status.label()),
+            status_text,
             Style::default()
                 .fg(status_color)
                 .add_modifier(Modifier::BOLD),
