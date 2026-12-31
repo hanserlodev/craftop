@@ -1,0 +1,28 @@
+[package]
+name = "craftop"
+version = "0.1.0"
+edition = "2024"
+description = "A fast, single-binary btop-style TUI for self-hosted Minecraft servers (Docker, systemd, and RCON)"
+license = "MIT"
+keywords = ["minecraft", "tui", "monitoring", "rcon", "homelab"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+bollard = "0.18"
+clap = { version = "4", features = ["derive", "env"] }
+crossterm = "0.28"
+directories = "6"
+futures-util = "0.3"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+sysinfo = "0.33"
+tokio = { version = "1", features = ["full"] }
+toml = "0.8"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "z"
