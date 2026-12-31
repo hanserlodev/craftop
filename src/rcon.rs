@@ -127,14 +127,14 @@ impl TpsTracker {
 
     /// Query TPS from RCON, preferring `/tps` (Paper/Spigot) and falling back to `time query gametime`.
     pub async fn query_tps(&mut self, client: &mut RconClient) -> Result<Option<TpsReading>> {
-        if self.paper_supported != Some(false) {
-            if let Ok(resp) = client.send("tps").await {
-                if let Some(reading) = parse_paper_tps(&resp) {
-                    self.paper_supported = Some(true);
-                    return Ok(Some(reading));
-                }
-                self.paper_supported = Some(false);
+        if self.paper_supported != Some(false)
+            && let Ok(resp) = client.send("tps").await
+        {
+            if let Some(reading) = parse_paper_tps(&resp) {
+                self.paper_supported = Some(true);
+                return Ok(Some(reading));
             }
+            self.paper_supported = Some(false);
         }
 
         let resp = client.send("time query gametime").await?;
@@ -168,6 +168,7 @@ impl RconClient {
         }
     }
 
+    #[allow(dead_code)]
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
@@ -177,6 +178,7 @@ impl RconClient {
         self.stream.is_some()
     }
 
+    #[allow(dead_code)]
     pub fn disconnect(&mut self) {
         self.stream = None;
     }
@@ -389,8 +391,7 @@ pub fn parse_gametime(raw: &str) -> Option<u64> {
     let clean = strip_mc_colors(raw);
     clean
         .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty())
-        .last()
+        .rfind(|s| !s.is_empty())
         .and_then(|s| s.parse::<u64>().ok())
 }
 

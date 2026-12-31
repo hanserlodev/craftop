@@ -1,4 +1,4 @@
-use crate::collectors::{ConsoleLineKind, ServerSnapshot};
+use crate::collectors::{ConsoleEntry, ConsoleLineKind, ServerSnapshot};
 use crate::ui::{InputMode, theme};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -30,12 +30,7 @@ pub fn render(
         .borders(Borders::ALL)
         .border_style(theme::border_style(false));
 
-    let filter_lower = log_filter.to_ascii_lowercase();
-    let filtered: Vec<_> = snap
-        .console
-        .iter()
-        .filter(|e| filter_lower.is_empty() || e.text.to_ascii_lowercase().contains(&filter_lower))
-        .collect();
+    let filtered = filter_entries(&snap.console, log_filter);
 
     let visible_rows = chunks[0].height.saturating_sub(2) as usize;
     let total = filtered.len();
@@ -172,4 +167,39 @@ pub fn render(
 
     let prompt = Paragraph::new(prompt_line).block(prompt_block);
     frame.render_widget(prompt, chunks[1]);
+}
+
+pub fn filter_entries<'a>(entries: &'a [ConsoleEntry], query: &str) -> Vec<&'a ConsoleEntry> {
+    if query.is_empty() {
+        return entries.iter().collect();
+    }
+    let needle = query.to_ascii_lowercase();
+    entries
+        .iter()
+        .filter(|e| e.text.to_ascii_lowercase().contains(&needle))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_console_entries_case_insensitively() {
+        let entries = vec![
+            ConsoleEntry {
+                kind: ConsoleLineKind::Log,
+                text: "[INFO] Player Steve joined the game".to_string(),
+            },
+            ConsoleEntry {
+                kind: ConsoleLineKind::Error,
+                text: "[ERROR] Can't keep up! Is the server overloaded?".to_string(),
+            },
+        ];
+        assert_eq!(filter_entries(&entries, "").len(), 2);
+        let errs = filter_entries(&entries, "error");
+        assert_eq!(errs.len(), 1);
+        assert!(errs[0].text.contains("overloaded"));
+        assert!(filter_entries(&entries, "alex").is_empty());
+    }
 }

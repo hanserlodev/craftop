@@ -277,12 +277,12 @@ async fn poll_once(
         state.metrics = metrics;
     }
 
-    if let Ok(logs) = backend.tail_logs(50).await {
-        if !logs.is_empty() {
-            console_ring.clear();
-            for line in logs {
-                push_console(console_ring, ConsoleLineKind::Log, line);
-            }
+    if let Ok(logs) = backend.tail_logs(50).await
+        && !logs.is_empty()
+    {
+        console_ring.clear();
+        for line in logs {
+            push_console(console_ring, ConsoleLineKind::Log, line);
         }
     }
 

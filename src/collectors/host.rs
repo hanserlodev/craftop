@@ -112,15 +112,14 @@ pub fn read_hwmon_sensors(hwmon_root: &Path) -> (Option<f32>, Option<u32>) {
                             fallback_temp = Some(c);
                         }
                     }
-                } else if fname.starts_with("fan") && fname.ends_with("_input") && fan_rpm.is_none()
+                } else if fname.starts_with("fan")
+                    && fname.ends_with("_input")
+                    && fan_rpm.is_none()
+                    && let Ok(raw) = fs::read_to_string(f.path())
+                    && let Ok(rpm) = raw.trim().parse::<u32>()
+                    && rpm > 0
                 {
-                    if let Ok(raw) = fs::read_to_string(f.path()) {
-                        if let Ok(rpm) = raw.trim().parse::<u32>() {
-                            if rpm > 0 {
-                                fan_rpm = Some(rpm);
-                            }
-                        }
-                    }
+                    fan_rpm = Some(rpm);
                 }
             }
         }

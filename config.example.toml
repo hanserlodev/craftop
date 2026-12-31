@@ -1,0 +1,26 @@
+# Copy to ~/.config/craftop/config.toml
+
+[general]
+name = "My Homelab SMP"
+refresh_ms = 2000
+backend = "auto" # auto | docker | systemd | local | remote
+
+[rcon]
+host = "127.0.0.1"
+port = 25575
+password = "" # leave empty to auto-read from server.properties or CRAFTOP_RCON_PASSWORD
+
+[docker]
+# container = "minecraft"
+
+[systemd]
+# unit = "mc263"
+user = true
+# server_dir = "/path/to/minecraft/server"
+# backup_cmd = "/path/to/backup.sh"
+
+[homelab]
+# lazymc_unit = "lazymc"
+# playit_unit = "mc263-playit"
+# tailscale_unit = "mc263-tailscale"
+hwmon_sensors = true

@@ -4,6 +4,17 @@ All notable changes to `craftop` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- **GitHub Actions CI** (`.github/workflows/ci.yml`): automated `rustfmt`, `clippy -D warnings`, and `cargo test` on every push and PR.
+- **Automated static musl releases** (`.github/workflows/release.yml`): builds static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries with `.sha256` checksums on `v*` tags.
+- **Open-source docs**: MIT `LICENSE`, `config.example.toml`, and full `README.md` with installation, usage, and keybinding tables.
+- Unit tests for live case-insensitive log filtering.
+
+### Changed
+- Resolved all Clippy lints and compiler warnings (zero warnings under `cargo clippy --all-targets -- -D warnings`).
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

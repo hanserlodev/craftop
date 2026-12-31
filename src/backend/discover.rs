@@ -338,10 +338,10 @@ pub fn pick_instance_interactive(instances: &[DiscoveredInstance]) -> Result<Opt
     if trimmed.eq_ignore_ascii_case("r") || trimmed.eq_ignore_ascii_case("q") {
         return Ok(None);
     }
-    if let Ok(num) = trimmed.parse::<usize>() {
-        if (1..=instances.len()).contains(&num) {
-            return Ok(Some(num - 1));
-        }
+    if let Ok(num) = trimmed.parse::<usize>()
+        && (1..=instances.len()).contains(&num)
+    {
+        return Ok(Some(num - 1));
     }
 
     Ok(Some(0))

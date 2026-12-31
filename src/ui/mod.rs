@@ -136,96 +136,96 @@ fn run_loop(
         let snap: ServerSnapshot = snapshot_rx.borrow().clone();
         terminal.draw(|frame| draw_ui(frame, &snap, ui.mode, &ui.input, &ui.log_filter))?;
 
-        if event::poll(Duration::from_millis(50))? {
-            if let Event::Key(key) = event::read()? {
-                if key.kind != KeyEventKind::Press {
-                    continue;
-                }
+        if event::poll(Duration::from_millis(50))?
+            && let Event::Key(key) = event::read()?
+        {
+            if key.kind != KeyEventKind::Press {
+                continue;
+            }
 
-                // Always allow Ctrl+C to exit cleanly
-                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-                    return Ok(());
-                }
+            // Always allow Ctrl+C to exit cleanly
+            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                return Ok(());
+            }
 
-                match ui.mode {
-                    InputMode::Normal => match key.code {
-                        KeyCode::Char('q') => return Ok(()),
-                        KeyCode::Char(':') | KeyCode::Char('c') => {
-                            ui.mode = InputMode::Command;
-                            ui.input.clear();
-                            ui.history_idx = None;
-                        }
-                        KeyCode::Char('/') => {
-                            ui.mode = InputMode::Filter;
-                        }
-                        KeyCode::Esc => {
-                            ui.log_filter.clear();
-                        }
-                        KeyCode::Char('r') => {
-                            let _ = cmd_tx.send(CollectorCommand::RefreshNow);
-                        }
-                        KeyCode::Char('s') => {
-                            ui.mode = InputMode::Confirm(PendingAction::Start);
-                        }
-                        KeyCode::Char('x') => {
-                            ui.mode = InputMode::Confirm(PendingAction::Stop);
-                        }
-                        KeyCode::Char('R') => {
-                            ui.mode = InputMode::Confirm(PendingAction::Restart);
-                        }
-                        KeyCode::Char('b') => {
-                            ui.mode = InputMode::Confirm(PendingAction::Backup);
-                        }
-                        _ => {}
-                    },
-                    InputMode::Confirm(action) => {
-                        if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
-                            let _ = cmd_tx.send(action.into_command());
-                        }
+            match ui.mode {
+                InputMode::Normal => match key.code {
+                    KeyCode::Char('q') => return Ok(()),
+                    KeyCode::Char(':') | KeyCode::Char('c') => {
+                        ui.mode = InputMode::Command;
+                        ui.input.clear();
+                        ui.history_idx = None;
+                    }
+                    KeyCode::Char('/') => {
+                        ui.mode = InputMode::Filter;
+                    }
+                    KeyCode::Esc => {
+                        ui.log_filter.clear();
+                    }
+                    KeyCode::Char('r') => {
+                        let _ = cmd_tx.send(CollectorCommand::RefreshNow);
+                    }
+                    KeyCode::Char('s') => {
+                        ui.mode = InputMode::Confirm(PendingAction::Start);
+                    }
+                    KeyCode::Char('x') => {
+                        ui.mode = InputMode::Confirm(PendingAction::Stop);
+                    }
+                    KeyCode::Char('R') => {
+                        ui.mode = InputMode::Confirm(PendingAction::Restart);
+                    }
+                    KeyCode::Char('b') => {
+                        ui.mode = InputMode::Confirm(PendingAction::Backup);
+                    }
+                    _ => {}
+                },
+                InputMode::Confirm(action) => {
+                    if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
+                        let _ = cmd_tx.send(action.into_command());
+                    }
+                    ui.mode = InputMode::Normal;
+                }
+                InputMode::Filter => match key.code {
+                    KeyCode::Esc => {
+                        ui.log_filter.clear();
                         ui.mode = InputMode::Normal;
                     }
-                    InputMode::Filter => match key.code {
-                        KeyCode::Esc => {
-                            ui.log_filter.clear();
-                            ui.mode = InputMode::Normal;
+                    KeyCode::Enter => {
+                        ui.mode = InputMode::Normal;
+                    }
+                    KeyCode::Backspace => {
+                        ui.log_filter.pop();
+                    }
+                    KeyCode::Char(ch) => {
+                        ui.log_filter.push(ch);
+                    }
+                    _ => {}
+                },
+                InputMode::Command => match key.code {
+                    KeyCode::Esc => {
+                        ui.mode = InputMode::Normal;
+                        ui.input.clear();
+                        ui.history_idx = None;
+                    }
+                    KeyCode::Enter => {
+                        let cmd = ui.input.trim().to_string();
+                        if !cmd.is_empty() {
+                            ui.push_history(cmd.clone());
+                            let _ = cmd_tx.send(CollectorCommand::SendRcon(cmd));
                         }
-                        KeyCode::Enter => {
-                            ui.mode = InputMode::Normal;
-                        }
-                        KeyCode::Backspace => {
-                            ui.log_filter.pop();
-                        }
-                        KeyCode::Char(ch) => {
-                            ui.log_filter.push(ch);
-                        }
-                        _ => {}
-                    },
-                    InputMode::Command => match key.code {
-                        KeyCode::Esc => {
-                            ui.mode = InputMode::Normal;
-                            ui.input.clear();
-                            ui.history_idx = None;
-                        }
-                        KeyCode::Enter => {
-                            let cmd = ui.input.trim().to_string();
-                            if !cmd.is_empty() {
-                                ui.push_history(cmd.clone());
-                                let _ = cmd_tx.send(CollectorCommand::SendRcon(cmd));
-                            }
-                            ui.input.clear();
-                            ui.mode = InputMode::Normal;
-                        }
-                        KeyCode::Backspace => {
-                            ui.input.pop();
-                        }
-                        KeyCode::Up => ui.history_prev(),
-                        KeyCode::Down => ui.history_next(),
-                        KeyCode::Char(ch) => {
-                            ui.input.push(ch);
-                        }
-                        _ => {}
-                    },
-                }
+                        ui.input.clear();
+                        ui.mode = InputMode::Normal;
+                    }
+                    KeyCode::Backspace => {
+                        ui.input.pop();
+                    }
+                    KeyCode::Up => ui.history_prev(),
+                    KeyCode::Down => ui.history_next(),
+                    KeyCode::Char(ch) => {
+                        ui.input.push(ch);
+                    }
+                    _ => {}
+                },
             }
         }
     }
