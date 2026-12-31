@@ -14,6 +14,13 @@ use tokio::sync::Mutex;
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = CliArgs::parse();
+
+    if args.list {
+        let instances = backend::discover::discover_all().await;
+        backend::discover::print_instances(&instances);
+        return Ok(());
+    }
+
     let cfg = config::load(&args)?;
 
     let rcon = Arc::new(Mutex::new(RconClient::new(

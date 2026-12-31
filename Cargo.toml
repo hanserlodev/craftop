@@ -1,6 +1,6 @@
 [package]
 name = "craftop"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2024"
 description = "A fast, single-binary btop-style TUI for self-hosted Minecraft servers (Docker, systemd, and RCON)"
 license = "MIT"

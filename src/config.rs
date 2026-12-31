@@ -10,6 +10,7 @@ pub enum BackendKind {
     Auto,
     Docker,
     Systemd,
+    Local,
     Remote,
 }
 
@@ -47,6 +48,14 @@ pub struct CliArgs {
     /// RCON password
     #[arg(long, env = "CRAFTOP_RCON_PASSWORD")]
     pub rcon_password: Option<String>,
+
+    /// List all detected Minecraft instances (Docker, systemd, local JVM) and exit
+    #[arg(short = 'l', long)]
+    pub list: bool,
+
+    /// Interactively pick which detected Minecraft instance to monitor
+    #[arg(short = 'p', long)]
+    pub pick: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
