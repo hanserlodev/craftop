@@ -1,0 +1,24 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Local config & secrets
+.env
+.env.*
+config.local.toml
+*.local.toml
+
+# Logs & temporary files
+*.log
+*.tmp
+*.swp
+*~
+
+# Editors & OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ensure Rust code is formatted and compiles before committing
+if command -v cargo >/dev/null 2>&1; then
+    if git diff --cached --name-only -- '*.rs' 'Cargo.toml' | grep -q .; then
+        echo "[pre-commit] Checking rustfmt..."
+        cargo fmt -- --check
+        echo "[pre-commit] Running cargo check..."
+        cargo check --quiet
+    fi
+fi
