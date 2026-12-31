@@ -30,5 +30,6 @@ async fn main() -> Result<()> {
     }));
 
     let handle = collectors::spawn_collector(cfg, backend, rcon);
-    ui::run(handle)
+    tokio::task::spawn_blocking(move || ui::run(handle)).await??;
+    Ok(())
 }
