@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, anyhow, bail};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
@@ -12,6 +12,7 @@ const PACKET_TYPE_AUTH_RESPONSE: i32 = 2;
 const PACKET_TYPE_AUTH: i32 = 3;
 
 const MAX_PACKET_SIZE: usize = 65_536;
+const MAX_RESPONSE_PACKETS: usize = 64;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,24 +249,19 @@ impl RconClient {
 
     async fn send_once(&mut self, command: &str) -> Result<String> {
         let req_id = self.alloc_id();
+        let sentinel_id = self.next_id;
+        self.next_id = if self.next_id >= i32::MAX - 1 {
+            1
+        } else {
+            self.next_id + 1
+        };
         let stream = self
             .stream
             .as_mut()
             .ok_or_else(|| anyhow!("RCON not connected"))?;
 
-        let pkt = RconPacket::new(req_id, PACKET_TYPE_EXEC, command);
-        write_packet(stream, &pkt, self.timeout).await?;
-
-        let resp = read_packet(stream, self.timeout).await?;
-        if resp.id != req_id {
-            bail!(
-                "RCON response ID mismatch (expected {}, got {})",
-                req_id,
-                resp.id
-            );
-        }
-
-        Ok(strip_mc_colors(&resp.body))
+        let body = exchange(stream, req_id, sentinel_id, command, self.timeout).await?;
+        Ok(strip_mc_colors(&body))
     }
 
     /// Query online players using the standard Minecraft `list` command.
@@ -275,8 +271,8 @@ impl RconClient {
     }
 }
 
-async fn write_packet(
-    stream: &mut TcpStream,
+async fn write_packet<S: AsyncWrite + Unpin>(
+    stream: &mut S,
     pkt: &RconPacket,
     io_timeout: Duration,
 ) -> Result<()> {
@@ -288,7 +284,10 @@ async fn write_packet(
     Ok(())
 }
 
-async fn read_packet(stream: &mut TcpStream, io_timeout: Duration) -> Result<RconPacket> {
+async fn read_packet<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    io_timeout: Duration,
+) -> Result<RconPacket> {
     let mut len_buf = [0u8; 4];
     timeout(io_timeout, stream.read_exact(&mut len_buf))
         .await
@@ -307,6 +306,45 @@ async fn read_packet(stream: &mut TcpStream, io_timeout: Duration) -> Result<Rco
         .context("RCON read payload failed")?;
 
     RconPacket::decode_payload(&payload)
+}
+
+/// Send `command` followed by an empty sentinel packet and collect every fragment of the
+/// response (servers split bodies over 4096 bytes) until the sentinel is echoed back.
+async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    req_id: i32,
+    sentinel_id: i32,
+    command: &str,
+    io_timeout: Duration,
+) -> Result<String> {
+    write_packet(
+        stream,
+        &RconPacket::new(req_id, PACKET_TYPE_EXEC, command),
+        io_timeout,
+    )
+    .await?;
+    write_packet(
+        stream,
+        &RconPacket::new(sentinel_id, PACKET_TYPE_RESPONSE, ""),
+        io_timeout,
+    )
+    .await?;
+
+    let mut body = String::new();
+    for _ in 0..MAX_RESPONSE_PACKETS {
+        let resp = read_packet(stream, io_timeout).await?;
+        if resp.id == sentinel_id {
+            return Ok(body);
+        }
+        if resp.id != req_id {
+            bail!(
+                "RCON response ID mismatch (expected {req_id}, got {})",
+                resp.id
+            );
+        }
+        body.push_str(&resp.body);
+    }
+    bail!("RCON response exceeded {MAX_RESPONSE_PACKETS} packets")
 }
 
 /// Remove Minecraft section-sign formatting codes (`§a`, `§l`, `§r`, etc.).
@@ -465,5 +503,29 @@ mod tests {
         let t2 = t1 + Duration::from_secs(2);
         let clamped = tracker.record_gametime(1080, t2).unwrap();
         assert!((clamped.tps_1m - 20.0).abs() < 1e-6);
+    }
+
+    #[tokio::test]
+    async fn collects_multi_packet_response_until_sentinel() {
+        let (mut client, mut server) = tokio::io::duplex(64 * 1024);
+        let srv = tokio::spawn(async move {
+            let cmd = read_packet(&mut server, Duration::from_secs(1))
+                .await
+                .unwrap();
+            let sentinel = read_packet(&mut server, Duration::from_secs(1))
+                .await
+                .unwrap();
+            for part in ["hello ", "big ", "world"] {
+                let p = RconPacket::new(cmd.id, PACKET_TYPE_RESPONSE, part);
+                server.write_all(&p.encode()).await.unwrap();
+            }
+            let p = RconPacket::new(sentinel.id, PACKET_TYPE_RESPONSE, "");
+            server.write_all(&p.encode()).await.unwrap();
+        });
+        let out = exchange(&mut client, 7, 8, "help", Duration::from_secs(1))
+            .await
+            .unwrap();
+        srv.await.unwrap();
+        assert_eq!(out, "hello big world");
     }
 }
