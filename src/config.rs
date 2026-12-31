@@ -164,5 +164,106 @@ pub fn load(args: &CliArgs) -> Result<AppConfig> {
         cfg.rcon.password = pw.clone();
     }
 
+    hydrate_rcon_from_properties(&mut cfg, args.rcon_port.is_some());
+
     Ok(cfg)
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ServerProperties {
+    pub rcon_port: Option<u16>,
+    pub rcon_password: Option<String>,
+    pub enable_rcon: Option<bool>,
+    pub motd: Option<String>,
+}
+
+/// Parse Java `.properties` format used by Minecraft's `server.properties`.
+pub fn parse_server_properties(raw: &str) -> ServerProperties {
+    let mut props = ServerProperties::default();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('!') {
+            continue;
+        }
+        let Some((key, val)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let val = val.trim();
+        match key {
+            "rcon.port" => {
+                props.rcon_port = val.parse::<u16>().ok();
+            }
+            "rcon.password" if !val.is_empty() => {
+                props.rcon_password = Some(val.to_string());
+            }
+            "enable-rcon" => {
+                props.enable_rcon = val.parse::<bool>().ok();
+            }
+            "motd" if !val.is_empty() => {
+                props.motd = Some(val.to_string());
+            }
+            _ => {}
+        }
+    }
+    props
+}
+
+/// If RCON password is still empty, attempt to read `server.properties` from `systemd.server_dir`
+/// or the current working directory.
+pub fn hydrate_rcon_from_properties(cfg: &mut AppConfig, cli_port_set: bool) {
+    if !cfg.rcon.password.is_empty() {
+        return;
+    }
+
+    let mut candidates = Vec::new();
+    if let Some(dir) = &cfg.systemd.server_dir {
+        candidates.push(dir.join("server.properties"));
+    }
+    candidates.push(PathBuf::from("server.properties"));
+
+    for path in candidates {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            let props = parse_server_properties(&raw);
+            if let Some(pw) = props.rcon_password {
+                cfg.rcon.password = pw;
+            }
+            if !cli_port_set && cfg.rcon.port == 25575 {
+                if let Some(port) = props.rcon_port {
+                    cfg.rcon.port = port;
+                }
+            }
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_server_properties_rcon_fields() {
+        let raw = r#"
+#Minecraft server properties
+enable-rcon=true
+rcon.port=25580
+rcon.password=super_secret_123
+motd=My Homelab SMP
+"#;
+        let props = parse_server_properties(raw);
+        assert_eq!(props.enable_rcon, Some(true));
+        assert_eq!(props.rcon_port, Some(25580));
+        assert_eq!(props.rcon_password.as_deref(), Some("super_secret_123"));
+        assert_eq!(props.motd.as_deref(), Some("My Homelab SMP"));
+    }
+
+    #[test]
+    fn ignores_empty_rcon_password() {
+        let raw = "enable-rcon=false\nrcon.password=\nrcon.port=25575\n";
+        let props = parse_server_properties(raw);
+        assert_eq!(props.enable_rcon, Some(false));
+        assert_eq!(props.rcon_password, None);
+        assert_eq!(props.rcon_port, Some(25575));
+    }
 }
