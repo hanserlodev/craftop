@@ -48,12 +48,14 @@ impl PendingAction {
 pub enum InputMode {
     Normal,
     Command,
+    Filter,
     Confirm(PendingAction),
 }
 
 struct UiState {
     mode: InputMode,
     input: String,
+    log_filter: String,
     history: Vec<String>,
     history_idx: Option<usize>,
 }
@@ -63,6 +65,7 @@ impl UiState {
         Self {
             mode: InputMode::Normal,
             input: String::new(),
+            log_filter: String::new(),
             history: Vec::new(),
             history_idx: None,
         }
@@ -131,7 +134,7 @@ fn run_loop(
 
     loop {
         let snap: ServerSnapshot = snapshot_rx.borrow().clone();
-        terminal.draw(|frame| draw_ui(frame, &snap, ui.mode, &ui.input))?;
+        terminal.draw(|frame| draw_ui(frame, &snap, ui.mode, &ui.input, &ui.log_filter))?;
 
         if event::poll(Duration::from_millis(50))? {
             if let Event::Key(key) = event::read()? {
@@ -151,6 +154,12 @@ fn run_loop(
                             ui.mode = InputMode::Command;
                             ui.input.clear();
                             ui.history_idx = None;
+                        }
+                        KeyCode::Char('/') => {
+                            ui.mode = InputMode::Filter;
+                        }
+                        KeyCode::Esc => {
+                            ui.log_filter.clear();
                         }
                         KeyCode::Char('r') => {
                             let _ = cmd_tx.send(CollectorCommand::RefreshNow);
@@ -175,6 +184,22 @@ fn run_loop(
                         }
                         ui.mode = InputMode::Normal;
                     }
+                    InputMode::Filter => match key.code {
+                        KeyCode::Esc => {
+                            ui.log_filter.clear();
+                            ui.mode = InputMode::Normal;
+                        }
+                        KeyCode::Enter => {
+                            ui.mode = InputMode::Normal;
+                        }
+                        KeyCode::Backspace => {
+                            ui.log_filter.pop();
+                        }
+                        KeyCode::Char(ch) => {
+                            ui.log_filter.push(ch);
+                        }
+                        _ => {}
+                    },
                     InputMode::Command => match key.code {
                         KeyCode::Esc => {
                             ui.mode = InputMode::Normal;
@@ -206,7 +231,14 @@ fn run_loop(
     }
 }
 
-fn draw_ui(frame: &mut ratatui::Frame, snap: &ServerSnapshot, mode: InputMode, input: &str) {
+fn draw_ui(
+    frame: &mut ratatui::Frame,
+    snap: &ServerSnapshot,
+    mode: InputMode,
+    input: &str,
+    log_filter: &str,
+) {
+    let area = frame.area();
     let root = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -214,16 +246,32 @@ fn draw_ui(frame: &mut ratatui::Frame, snap: &ServerSnapshot, mode: InputMode, i
             Constraint::Length(10),
             Constraint::Min(8),
         ])
-        .split(frame.area());
+        .split(area);
 
     widgets::header::render(frame, root[0], snap);
 
-    let mid = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
-        .split(root[1]);
+    if area.width >= 100 {
+        let mid = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(42),
+                Constraint::Percentage(33),
+                Constraint::Percentage(25),
+            ])
+            .split(root[1]);
 
-    widgets::perf::render(frame, mid[0], snap);
-    widgets::players::render(frame, mid[1], snap);
-    widgets::logs::render(frame, root[2], snap, mode, input);
+        widgets::perf::render(frame, mid[0], snap);
+        widgets::host::render(frame, mid[1], snap);
+        widgets::players::render(frame, mid[2], snap);
+    } else {
+        let mid = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+            .split(root[1]);
+
+        widgets::perf::render(frame, mid[0], snap);
+        widgets::players::render(frame, mid[1], snap);
+    }
+
+    widgets::logs::render(frame, root[2], snap, mode, input, log_filter);
 }
