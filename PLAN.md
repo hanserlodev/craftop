@@ -142,6 +142,6 @@ hwmon_sensors = true
 - [x] Descubrimiento universal de instancias (Docker, `systemd`, JVM local) + selector interactivo (`--list`, `--pick`).
 
 ### Fase 4 — Distribución y Release Open Source
-- [ ] Tests unitarios (parseo RCON, cálculo TPS, parseo `server.properties`, filtros de logs).
-- [ ] GitHub Actions para compilar binarios estáticos (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`).
-- [ ] GIF/asciinema demo para el `README.md` y publicación en crates.io / GitHub Releases.
+- [x] Tests unitarios (parseo RCON, cálculo TPS, parseo `server.properties`, filtros de logs, descubrimiento de instancias, `systemctl`/`jcmd`/Docker stats).
+- [x] GitHub Actions para CI y compilación de binarios estáticos (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`).
+- [ ] GIF/asciinema demo para el `README.md` y publicación en crates.io.
