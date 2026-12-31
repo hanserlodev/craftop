@@ -305,7 +305,7 @@ pub fn format_uptime(secs: u64) -> String {
     }
 }
 
-async fn query_jcmd_heap(pid: u32) -> Option<(Option<u64>, Option<u64>)> {
+pub async fn query_jcmd_heap(pid: u32) -> Option<(Option<u64>, Option<u64>)> {
     let output = timeout(
         JCMD_TIMEOUT,
         Command::new("jcmd")

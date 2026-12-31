@@ -1,10 +1,14 @@
 //! Server backends: Docker (`itzg/minecraft-server`), systemd, and remote RCON.
 
+pub mod discover;
 pub mod docker;
+pub mod local;
 pub mod remote;
 pub mod systemd;
 
+use crate::backend::discover::{InstanceSource, discover_all, pick_instance_interactive};
 use crate::backend::docker::DockerBackend;
+use crate::backend::local::LocalProcessBackend;
 use crate::backend::remote::RemoteBackend;
 use crate::backend::systemd::SystemdBackend;
 use crate::config::{AppConfig, BackendKind, CliArgs};
@@ -98,48 +102,81 @@ pub async fn resolve_backend(
                 cfg.systemd.backup_cmd.clone(),
             )))
         }
+        BackendKind::Local => {
+            let instances = discover_all().await;
+            let local = instances.into_iter().find_map(|i| match i.source {
+                InstanceSource::LocalProcess { pid, cwd } => Some((pid, cwd)),
+                _ => None,
+            });
+            let (pid, cwd) = local.ok_or_else(|| {
+                anyhow::anyhow!("no running local Java Minecraft process detected")
+            })?;
+            Ok(Arc::new(LocalProcessBackend::new(pid, cwd, rcon)))
+        }
         BackendKind::Remote => Ok(Arc::new(RemoteBackend::new(
             &cfg.rcon.host,
             cfg.rcon.port,
             rcon,
         ))),
         BackendKind::Auto => {
-            if let Some(container) = &cfg.docker.container {
-                return Ok(Arc::new(DockerBackend::connect(container.clone())?));
+            if !args.pick {
+                if let Some(container) = &cfg.docker.container {
+                    return Ok(Arc::new(DockerBackend::connect(container.clone())?));
+                }
+                if let Some(unit) = &cfg.systemd.unit {
+                    return Ok(Arc::new(SystemdBackend::new(
+                        unit.clone(),
+                        cfg.systemd.user,
+                        cfg.systemd.server_dir.clone(),
+                        cfg.systemd.backup_cmd.clone(),
+                    )));
+                }
+                if args.rcon_host.is_some() || args.rcon_password.is_some() {
+                    return Ok(Arc::new(RemoteBackend::new(
+                        &cfg.rcon.host,
+                        cfg.rcon.port,
+                        rcon,
+                    )));
+                }
             }
-            if let Some(unit) = &cfg.systemd.unit {
-                return Ok(Arc::new(SystemdBackend::new(
-                    unit.clone(),
-                    cfg.systemd.user,
-                    cfg.systemd.server_dir.clone(),
-                    cfg.systemd.backup_cmd.clone(),
-                )));
-            }
-            if args.rcon_host.is_some() || args.rcon_password.is_some() {
+
+            let instances = discover_all().await;
+            if instances.is_empty() {
                 return Ok(Arc::new(RemoteBackend::new(
                     &cfg.rcon.host,
                     cfg.rcon.port,
                     rcon,
                 )));
             }
-            if let Some(container) = DockerBackend::detect_minecraft_container().await {
-                if let Ok(docker) = DockerBackend::connect(container) {
-                    return Ok(Arc::new(docker));
+
+            let chosen_idx = if args.pick || instances.len() > 1 {
+                pick_instance_interactive(&instances)?
+            } else {
+                Some(0)
+            };
+
+            let Some(idx) = chosen_idx else {
+                return Ok(Arc::new(RemoteBackend::new(
+                    &cfg.rcon.host,
+                    cfg.rcon.port,
+                    rcon,
+                )));
+            };
+
+            match &instances[idx].source {
+                InstanceSource::Docker { container, .. } => {
+                    Ok(Arc::new(DockerBackend::connect(container.clone())?))
                 }
-            }
-            if let Some((unit, user)) = SystemdBackend::detect_minecraft_unit().await {
-                return Ok(Arc::new(SystemdBackend::new(
-                    unit,
-                    user,
+                InstanceSource::Systemd { unit, user } => Ok(Arc::new(SystemdBackend::new(
+                    unit.clone(),
+                    *user,
                     cfg.systemd.server_dir.clone(),
                     cfg.systemd.backup_cmd.clone(),
-                )));
+                ))),
+                InstanceSource::LocalProcess { pid, cwd } => {
+                    Ok(Arc::new(LocalProcessBackend::new(*pid, cwd.clone(), rcon)))
+                }
             }
-            Ok(Arc::new(RemoteBackend::new(
-                &cfg.rcon.host,
-                cfg.rcon.port,
-                rcon,
-            )))
         }
     }
 }
