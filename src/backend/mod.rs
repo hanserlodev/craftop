@@ -181,3 +181,52 @@ pub async fn resolve_backend(
         }
     }
 }
+
+const TAIL_WINDOW_BYTES: u64 = 65_536;
+
+/// Read the last `max_lines` lines of a file by seeking to its final 64 KiB only.
+pub async fn tail_file_lines(path: &std::path::Path, max_lines: usize) -> Result<Vec<String>> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    let mut file = tokio::fs::File::open(path).await?;
+    let len = file.metadata().await?.len();
+    let start = len.saturating_sub(TAIL_WINDOW_BYTES);
+    file.seek(std::io::SeekFrom::Start(start)).await?;
+
+    let mut buf = Vec::with_capacity((len - start) as usize);
+    file.read_to_end(&mut buf).await?;
+
+    let text = String::from_utf8_lossy(&buf);
+    let mut lines: Vec<&str> = text.lines().collect();
+    if start > 0 && !lines.is_empty() {
+        // First line is most likely cut in half by the seek.
+        lines.remove(0);
+    }
+    let skip = lines.len().saturating_sub(max_lines);
+    Ok(lines[skip..].iter().map(|l| (*l).to_string()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn tails_only_last_lines_of_large_file() {
+        let path = std::env::temp_dir().join(format!("craftop-tail-{}.log", std::process::id()));
+        let content: String = (0..5000).map(|i| format!("line number {i:05}\n")).collect();
+        assert!(content.len() as u64 > TAIL_WINDOW_BYTES);
+        tokio::fs::write(&path, &content).await.unwrap();
+
+        let out = tail_file_lines(&path, 3).await.unwrap();
+        let _ = tokio::fs::remove_file(&path).await;
+
+        assert_eq!(
+            out,
+            vec![
+                "line number 04997",
+                "line number 04998",
+                "line number 04999"
+            ]
+        );
+    }
+}
