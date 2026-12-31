@@ -136,9 +136,10 @@ hwmon_sensors = true
 - [x] Autodetección de backend en `config.rs`.
 
 ### Fase 3 — Extras de Homelab y Pulido UX
-- [ ] Colector `homelab.rs`: `lazymc`, sensores `hwmon` (temperatura CPU + RPM fan sin nombres hardcodeados), túneles `playit.gg` y `Tailscale`, chequeo de puerto `25565`.
-- [ ] Atajos de teclado con confirmación doble (`s` start, `x` stop, `r` restart, `b` backup, `:` o `c` comando RCON, `/` filtrar logs, `q` salir).
-- [ ] Soporte para cambio de tamaño de terminal y degradación elegante en terminales pequeñas.
+- [x] Colector `homelab.rs`: `lazymc`, sensores `hwmon` (temperatura CPU + RPM fan sin nombres hardcodeados), túneles `playit.gg` y `Tailscale`, chequeo de puerto `25565`.
+- [x] Atajos de teclado con confirmación doble (`s` start, `x` stop, `R` restart, `b` backup, `:` o `c` comando RCON, `/` filtrar logs, `q` salir).
+- [x] Soporte para cambio de tamaño de terminal y degradación elegante en terminales pequeñas.
+- [x] Descubrimiento universal de instancias (Docker, `systemd`, JVM local) + selector interactivo (`--list`, `--pick`).
 
 ### Fase 4 — Distribución y Release Open Source
 - [ ] Tests unitarios (parseo RCON, cálculo TPS, parseo `server.properties`, filtros de logs).
