@@ -1,15 +1,24 @@
-//! Background metric collectors: periodic RCON/backend polling, history ring buffers, and command dispatch.
+//! Background metric collectors: periodic RCON/backend polling, host/hwmon sensors,
+//! world stats, homelab extras, history ring buffers, and command dispatch.
+
+pub mod homelab;
+pub mod host;
+pub mod world;
 
 use crate::backend::{ProcessMetrics, ServerBackend, ServiceStatus};
+use crate::collectors::homelab::{HomelabStatus, poll_homelab};
+use crate::collectors::host::{HostCollector, HostMetrics};
+use crate::collectors::world::{WorldStats, scan_server_world};
 use crate::config::AppConfig;
 use crate::rcon::{PlayerList, RconClient, TpsReading, TpsTracker};
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, mpsc, watch};
 
 const HISTORY_LEN: usize = 60;
 const MAX_CONSOLE_LINES: usize = 200;
+const WORLD_SCAN_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConsoleLineKind {
@@ -37,6 +46,9 @@ pub struct ServerSnapshot {
     pub tps: Option<TpsReading>,
     pub tps_history: Vec<u64>,
     pub metrics: ProcessMetrics,
+    pub host: HostMetrics,
+    pub world: WorldStats,
+    pub homelab: HomelabStatus,
     pub cpu_history: Vec<u64>,
     pub ram_history: Vec<u64>,
     pub console: Vec<ConsoleEntry>,
@@ -54,11 +66,14 @@ impl ServerSnapshot {
             tps: None,
             tps_history: Vec::with_capacity(HISTORY_LEN),
             metrics: ProcessMetrics::default(),
+            host: HostMetrics::default(),
+            world: WorldStats::default(),
+            homelab: HomelabStatus::default(),
             cpu_history: Vec::with_capacity(HISTORY_LEN),
             ram_history: Vec::with_capacity(HISTORY_LEN),
             console: vec![ConsoleEntry {
                 kind: ConsoleLineKind::System,
-                text: "craftop initialized — press ':' or 'c' to run an RCON command".to_string(),
+                text: "craftop initialized — press ':' for RCON or '/' to filter logs".to_string(),
             }],
         }
     }
@@ -91,6 +106,8 @@ pub fn spawn_collector(
     tokio::spawn(async move {
         let mut state = initial;
         let mut tps_tracker = TpsTracker::new();
+        let mut host_collector = HostCollector::new(cfg.homelab.hwmon_sensors);
+        let mut last_world_scan: Option<Instant> = None;
         let mut tps_ring: VecDeque<u64> = VecDeque::with_capacity(HISTORY_LEN);
         let mut cpu_ring: VecDeque<u64> = VecDeque::with_capacity(HISTORY_LEN);
         let mut ram_ring: VecDeque<u64> = VecDeque::with_capacity(HISTORY_LEN);
@@ -103,9 +120,12 @@ pub fn spawn_collector(
             tokio::select! {
                 _ = ticker.tick() => {
                     poll_once(
+                        &cfg,
                         &backend,
                         &rcon,
                         &mut tps_tracker,
+                        &mut host_collector,
+                        &mut last_world_scan,
                         &mut state,
                         &mut tps_ring,
                         &mut cpu_ring,
@@ -175,9 +195,12 @@ pub fn spawn_collector(
                         }
                         CollectorCommand::RefreshNow => {
                             poll_once(
+                                &cfg,
                                 &backend,
                                 &rcon,
                                 &mut tps_tracker,
+                                &mut host_collector,
+                                &mut last_world_scan,
                                 &mut state,
                                 &mut tps_ring,
                                 &mut cpu_ring,
@@ -200,9 +223,12 @@ pub fn spawn_collector(
 
 #[allow(clippy::too_many_arguments)]
 async fn poll_once(
+    cfg: &AppConfig,
     backend: &Arc<dyn ServerBackend>,
     rcon: &Arc<Mutex<RconClient>>,
     tps_tracker: &mut TpsTracker,
+    host_collector: &mut HostCollector,
+    last_world_scan: &mut Option<Instant>,
     state: &mut ServerSnapshot,
     tps_ring: &mut VecDeque<u64>,
     cpu_ring: &mut VecDeque<u64>,
@@ -256,6 +282,23 @@ async fn poll_once(
             console_ring.clear();
             for line in logs {
                 push_console(console_ring, ConsoleLineKind::Log, line);
+            }
+        }
+    }
+
+    // 3. Host metrics (CPU, RAM, disk, hwmon) and homelab extras
+    state.host = host_collector.poll();
+    state.homelab = poll_homelab(&cfg.homelab, cfg.systemd.user).await;
+
+    // 4. Slow world scan (every 60s if server_dir is configured)
+    if let Some(dir) = cfg.systemd.server_dir.clone() {
+        let should_scan = last_world_scan
+            .map(|t| t.elapsed() >= WORLD_SCAN_INTERVAL)
+            .unwrap_or(true);
+        if should_scan {
+            *last_world_scan = Some(Instant::now());
+            if let Ok(world) = tokio::task::spawn_blocking(move || scan_server_world(&dir)).await {
+                state.world = world;
             }
         }
     }
