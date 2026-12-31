@@ -131,9 +131,9 @@ hwmon_sensors = true
 - [x] Layout Ratatui inicial (Header, Rendimiento con sparklines, Jugadores, Consola/Prompt RCON).
 
 ### Fase 2 — Backends `systemd` y `docker`
-- [ ] Backend `systemd`: estado/uptime vía `systemctl`, CPU/RSS vía `/proc`, JVM Heap vía `jcmd`, lectura de `latest.log`, tamaño de mundo/regiones `.mca` y backups.
-- [ ] Backend `docker`: conexión a Docker socket (`bollard`), stats en tiempo real (CPU/RAM/Net IO), `docker logs`, `start/stop/restart`.
-- [ ] Autodetección de backend en `config.rs`.
+- [x] Backend `systemd`: estado/uptime vía `systemctl`, CPU/RSS vía `/proc`, JVM Heap vía `jcmd`, lectura de `latest.log`, tamaño de mundo/regiones `.mca` y backups.
+- [x] Backend `docker`: conexión a Docker socket (`bollard`), stats en tiempo real (CPU/RAM/Net IO), `docker logs`, `start/stop/restart`.
+- [x] Autodetección de backend en `config.rs`.
 
 ### Fase 3 — Extras de Homelab y Pulido UX
 - [ ] Colector `homelab.rs`: `lazymc`, sensores `hwmon` (temperatura CPU + RPM fan sin nombres hardcodeados), túneles `playit.gg` y `Tailscale`, chequeo de puerto `25565`.

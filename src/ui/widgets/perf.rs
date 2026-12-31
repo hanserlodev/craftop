@@ -76,7 +76,7 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
         .style(Style::default().fg(spark_color));
     frame.render_widget(spark, chunks[1]);
 
-    // 3. Process CPU / RAM summary (populated by docker/systemd backends in Phase 2)
+    // 3. Process CPU / RAM / JVM Heap / Net IO / PID summary
     let cpu_str = snap
         .metrics
         .cpu_percent
@@ -88,13 +88,51 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
         .map(format_bytes)
         .unwrap_or_else(|| "N/A".to_string());
 
-    let metrics_line = Line::from(vec![
+    let mut row1 = vec![
         Span::styled(" CPU: ", Style::default().fg(theme::SUBTEXT)),
         Span::styled(cpu_str, Style::default().fg(theme::CYAN)),
-        Span::styled("   RAM (RSS): ", Style::default().fg(theme::SUBTEXT)),
+        Span::styled("   RAM: ", Style::default().fg(theme::SUBTEXT)),
         Span::styled(ram_str, Style::default().fg(theme::CYAN)),
-    ]);
-    frame.render_widget(Paragraph::new(metrics_line), chunks[2]);
+    ];
+
+    if let (Some(used), Some(max)) = (snap.metrics.heap_used_bytes, snap.metrics.heap_max_bytes) {
+        row1.push(Span::styled(
+            "   Heap: ",
+            Style::default().fg(theme::SUBTEXT),
+        ));
+        row1.push(Span::styled(
+            format!("{}/{}", format_bytes(used), format_bytes(max)),
+            Style::default().fg(theme::MAUVE),
+        ));
+    } else if let Some(limit) = snap.metrics.heap_max_bytes {
+        row1.push(Span::styled(
+            format!(" / {}", format_bytes(limit)),
+            Style::default().fg(theme::MUTED),
+        ));
+    }
+
+    if let Some(pid) = snap.metrics.pid {
+        row1.push(Span::styled(
+            "   PID: ",
+            Style::default().fg(theme::SUBTEXT),
+        ));
+        row1.push(Span::styled(
+            pid.to_string(),
+            Style::default().fg(theme::SUBTEXT),
+        ));
+    }
+
+    let mut lines = vec![Line::from(row1)];
+    if let (Some(rx), Some(tx)) = (snap.metrics.net_rx_bytes, snap.metrics.net_tx_bytes) {
+        lines.push(Line::from(vec![
+            Span::styled(" Net RX: ", Style::default().fg(theme::SUBTEXT)),
+            Span::styled(format_bytes(rx), Style::default().fg(theme::GREEN)),
+            Span::styled("   TX: ", Style::default().fg(theme::SUBTEXT)),
+            Span::styled(format_bytes(tx), Style::default().fg(theme::YELLOW)),
+        ]));
+    }
+
+    frame.render_widget(Paragraph::new(lines), chunks[2]);
 }
 
 fn format_bytes(bytes: u64) -> String {

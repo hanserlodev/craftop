@@ -17,10 +17,38 @@ use std::io;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PendingAction {
+    Start,
+    Stop,
+    Restart,
+    Backup,
+}
+
+impl PendingAction {
+    pub fn prompt(self) -> &'static str {
+        match self {
+            Self::Start => "Start server",
+            Self::Stop => "Stop server",
+            Self::Restart => "Restart server",
+            Self::Backup => "Run backup",
+        }
+    }
+
+    fn into_command(self) -> CollectorCommand {
+        match self {
+            Self::Start => CollectorCommand::Start,
+            Self::Stop => CollectorCommand::Stop,
+            Self::Restart => CollectorCommand::Restart,
+            Self::Backup => CollectorCommand::Backup,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     Normal,
     Command,
-    ConfirmStop,
+    Confirm(PendingAction),
 }
 
 struct UiState {
@@ -127,14 +155,23 @@ fn run_loop(
                         KeyCode::Char('r') => {
                             let _ = cmd_tx.send(CollectorCommand::RefreshNow);
                         }
+                        KeyCode::Char('s') => {
+                            ui.mode = InputMode::Confirm(PendingAction::Start);
+                        }
                         KeyCode::Char('x') => {
-                            ui.mode = InputMode::ConfirmStop;
+                            ui.mode = InputMode::Confirm(PendingAction::Stop);
+                        }
+                        KeyCode::Char('R') => {
+                            ui.mode = InputMode::Confirm(PendingAction::Restart);
+                        }
+                        KeyCode::Char('b') => {
+                            ui.mode = InputMode::Confirm(PendingAction::Backup);
                         }
                         _ => {}
                     },
-                    InputMode::ConfirmStop => {
+                    InputMode::Confirm(action) => {
                         if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
-                            let _ = cmd_tx.send(CollectorCommand::Stop);
+                            let _ = cmd_tx.send(action.into_command());
                         }
                         ui.mode = InputMode::Normal;
                     }

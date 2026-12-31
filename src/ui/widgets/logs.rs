@@ -57,17 +57,38 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot, mode: InputM
                 ),
                 Span::styled(" RCON  ", Style::default().fg(theme::SUBTEXT)),
                 Span::styled(
+                    "s",
+                    Style::default()
+                        .fg(theme::GREEN)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Start  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
+                    "x",
+                    Style::default().fg(theme::RED).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Stop  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
+                    "R",
+                    Style::default()
+                        .fg(theme::YELLOW)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Restart  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
+                    "b",
+                    Style::default()
+                        .fg(theme::MAUVE)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Backup  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
                     "r",
                     Style::default()
                         .fg(theme::CYAN)
                         .add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(" Refresh  ", Style::default().fg(theme::SUBTEXT)),
-                Span::styled(
-                    "x",
-                    Style::default().fg(theme::RED).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(" Stop  ", Style::default().fg(theme::SUBTEXT)),
                 Span::styled(
                     "q",
                     Style::default()
@@ -92,10 +113,13 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot, mode: InputM
             ]),
             true,
         ),
-        InputMode::ConfirmStop => (
+        InputMode::Confirm(action) => (
             " Confirm Action ",
             Line::from(vec![Span::styled(
-                " Stop server? Press 'y' to confirm or any other key to cancel.",
+                format!(
+                    " {}? Press 'y' to confirm or any other key to cancel.",
+                    action.prompt()
+                ),
                 Style::default().fg(theme::RED).add_modifier(Modifier::BOLD),
             )]),
             true,

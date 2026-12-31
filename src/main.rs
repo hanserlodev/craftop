@@ -4,11 +4,9 @@ mod config;
 mod rcon;
 mod ui;
 
-use anyhow::{Result, bail};
-use backend::ServerBackend;
-use backend::remote::RemoteBackend;
+use anyhow::Result;
 use clap::Parser;
-use config::{BackendKind, CliArgs};
+use config::CliArgs;
 use rcon::RconClient;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -24,19 +22,7 @@ async fn main() -> Result<()> {
         cfg.rcon.password.clone(),
     )));
 
-    let backend: Arc<dyn ServerBackend> = match cfg.general.backend {
-        BackendKind::Remote | BackendKind::Auto => Arc::new(RemoteBackend::new(
-            &cfg.rcon.host,
-            cfg.rcon.port,
-            Arc::clone(&rcon),
-        )),
-        BackendKind::Docker => {
-            bail!("Docker backend is scheduled for Phase 2 — use `--backend remote` for now")
-        }
-        BackendKind::Systemd => {
-            bail!("systemd backend is scheduled for Phase 2 — use `--backend remote` for now")
-        }
-    };
+    let backend = backend::resolve_backend(&cfg, &args, Arc::clone(&rcon)).await?;
 
     // Restore terminal cleanly if a panic occurs while in raw mode
     let default_hook = std::panic::take_hook();
