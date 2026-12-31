@@ -1,0 +1,112 @@
+use crate::collectors::{ConsoleLineKind, ServerSnapshot};
+use crate::ui::{InputMode, theme};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
+
+pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot, mode: InputMode, input: &str) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(4), Constraint::Length(3)])
+        .split(area);
+
+    // 1. Console / logs output
+    let log_block = Block::default()
+        .title(Span::styled(" Console & RCON ", theme::title_style()))
+        .borders(Borders::ALL)
+        .border_style(theme::border_style(false));
+
+    let visible_rows = chunks[0].height.saturating_sub(2) as usize;
+    let total = snap.console.len();
+    let skip = total.saturating_sub(visible_rows);
+
+    let items: Vec<ListItem> = snap
+        .console
+        .iter()
+        .skip(skip)
+        .map(|entry| {
+            let color = match entry.kind {
+                ConsoleLineKind::Command => theme::CYAN,
+                ConsoleLineKind::Response => theme::TEXT,
+                ConsoleLineKind::Error => theme::RED,
+                ConsoleLineKind::System => theme::YELLOW,
+                ConsoleLineKind::Log => theme::SUBTEXT,
+            };
+            ListItem::new(Line::from(Span::styled(
+                entry.text.as_str(),
+                Style::default().fg(color),
+            )))
+        })
+        .collect();
+
+    let list = List::new(items).block(log_block);
+    frame.render_widget(list, chunks[0]);
+
+    // 2. Prompt / keybindings bar
+    let (prompt_title, prompt_line, active) = match mode {
+        InputMode::Normal => (
+            " Controls ",
+            Line::from(vec![
+                Span::styled(
+                    " :",
+                    Style::default()
+                        .fg(theme::CYAN)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" RCON  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
+                    "r",
+                    Style::default()
+                        .fg(theme::CYAN)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Refresh  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
+                    "x",
+                    Style::default().fg(theme::RED).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Stop  ", Style::default().fg(theme::SUBTEXT)),
+                Span::styled(
+                    "q",
+                    Style::default()
+                        .fg(theme::YELLOW)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" Quit", Style::default().fg(theme::SUBTEXT)),
+            ]),
+            false,
+        ),
+        InputMode::Command => (
+            " RCON Prompt (Enter to send, Esc to cancel) ",
+            Line::from(vec![
+                Span::styled(
+                    " rcon> ",
+                    Style::default()
+                        .fg(theme::GREEN)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(input, Style::default().fg(theme::TEXT)),
+                Span::styled("█", Style::default().fg(theme::BLUE)),
+            ]),
+            true,
+        ),
+        InputMode::ConfirmStop => (
+            " Confirm Action ",
+            Line::from(vec![Span::styled(
+                " Stop server? Press 'y' to confirm or any other key to cancel.",
+                Style::default().fg(theme::RED).add_modifier(Modifier::BOLD),
+            )]),
+            true,
+        ),
+    };
+
+    let prompt_block = Block::default()
+        .title(Span::styled(prompt_title, theme::title_style()))
+        .borders(Borders::ALL)
+        .border_style(theme::border_style(active));
+
+    let prompt = Paragraph::new(prompt_line).block(prompt_block);
+    frame.render_widget(prompt, chunks[1]);
+}

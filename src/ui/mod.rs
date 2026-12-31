@@ -1,1 +1,192 @@
 //! Ratatui TUI rendering, btop-style theme, and keyboard input handling.
+
+pub mod theme;
+pub mod widgets;
+
+use crate::collectors::{CollectorCommand, CollectorHandle, ServerSnapshot};
+use anyhow::Result;
+use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::execute;
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
+use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
+use ratatui::layout::{Constraint, Direction, Layout};
+use std::io;
+use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputMode {
+    Normal,
+    Command,
+    ConfirmStop,
+}
+
+struct UiState {
+    mode: InputMode,
+    input: String,
+    history: Vec<String>,
+    history_idx: Option<usize>,
+}
+
+impl UiState {
+    fn new() -> Self {
+        Self {
+            mode: InputMode::Normal,
+            input: String::new(),
+            history: Vec::new(),
+            history_idx: None,
+        }
+    }
+
+    fn push_history(&mut self, cmd: String) {
+        if self.history.last() != Some(&cmd) {
+            self.history.push(cmd);
+        }
+        self.history_idx = None;
+    }
+
+    fn history_prev(&mut self) {
+        if self.history.is_empty() {
+            return;
+        }
+        let next_idx = match self.history_idx {
+            None => self.history.len() - 1,
+            Some(0) => 0,
+            Some(i) => i - 1,
+        };
+        self.history_idx = Some(next_idx);
+        self.input = self.history[next_idx].clone();
+    }
+
+    fn history_next(&mut self) {
+        let Some(idx) = self.history_idx else {
+            return;
+        };
+        if idx + 1 >= self.history.len() {
+            self.history_idx = None;
+            self.input.clear();
+        } else {
+            let next_idx = idx + 1;
+            self.history_idx = Some(next_idx);
+            self.input = self.history[next_idx].clone();
+        }
+    }
+}
+
+pub fn run(handle: CollectorHandle) -> Result<()> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen)?;
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend)?;
+
+    let res = run_loop(&mut terminal, handle);
+
+    disable_raw_mode()?;
+    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+    terminal.show_cursor()?;
+
+    res
+}
+
+fn run_loop(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    handle: CollectorHandle,
+) -> Result<()> {
+    let mut ui = UiState::new();
+    let CollectorHandle {
+        snapshot_rx,
+        cmd_tx,
+    } = handle;
+
+    loop {
+        let snap: ServerSnapshot = snapshot_rx.borrow().clone();
+        terminal.draw(|frame| draw_ui(frame, &snap, ui.mode, &ui.input))?;
+
+        if event::poll(Duration::from_millis(50))? {
+            if let Event::Key(key) = event::read()? {
+                if key.kind != KeyEventKind::Press {
+                    continue;
+                }
+
+                // Always allow Ctrl+C to exit cleanly
+                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                    return Ok(());
+                }
+
+                match ui.mode {
+                    InputMode::Normal => match key.code {
+                        KeyCode::Char('q') => return Ok(()),
+                        KeyCode::Char(':') | KeyCode::Char('c') => {
+                            ui.mode = InputMode::Command;
+                            ui.input.clear();
+                            ui.history_idx = None;
+                        }
+                        KeyCode::Char('r') => {
+                            let _ = cmd_tx.send(CollectorCommand::RefreshNow);
+                        }
+                        KeyCode::Char('x') => {
+                            ui.mode = InputMode::ConfirmStop;
+                        }
+                        _ => {}
+                    },
+                    InputMode::ConfirmStop => {
+                        if key.code == KeyCode::Char('y') || key.code == KeyCode::Char('Y') {
+                            let _ = cmd_tx.send(CollectorCommand::Stop);
+                        }
+                        ui.mode = InputMode::Normal;
+                    }
+                    InputMode::Command => match key.code {
+                        KeyCode::Esc => {
+                            ui.mode = InputMode::Normal;
+                            ui.input.clear();
+                            ui.history_idx = None;
+                        }
+                        KeyCode::Enter => {
+                            let cmd = ui.input.trim().to_string();
+                            if !cmd.is_empty() {
+                                ui.push_history(cmd.clone());
+                                let _ = cmd_tx.send(CollectorCommand::SendRcon(cmd));
+                            }
+                            ui.input.clear();
+                            ui.mode = InputMode::Normal;
+                        }
+                        KeyCode::Backspace => {
+                            ui.input.pop();
+                        }
+                        KeyCode::Up => ui.history_prev(),
+                        KeyCode::Down => ui.history_next(),
+                        KeyCode::Char(ch) => {
+                            ui.input.push(ch);
+                        }
+                        _ => {}
+                    },
+                }
+            }
+        }
+    }
+}
+
+fn draw_ui(frame: &mut ratatui::Frame, snap: &ServerSnapshot, mode: InputMode, input: &str) {
+    let root = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Length(10),
+            Constraint::Min(8),
+        ])
+        .split(frame.area());
+
+    widgets::header::render(frame, root[0], snap);
+
+    let mid = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(65), Constraint::Percentage(35)])
+        .split(root[1]);
+
+    widgets::perf::render(frame, mid[0], snap);
+    widgets::players::render(frame, mid[1], snap);
+    widgets::logs::render(frame, root[2], snap, mode, input);
+}

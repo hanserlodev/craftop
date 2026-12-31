@@ -122,13 +122,13 @@ hwmon_sensors = true
 ## 6. Fases de Implementación
 
 ### Fase 1 — Core + RCON + TUI base
-- [ ] Estructura de módulos, `config.rs` y CLI con `clap`.
-- [ ] Cliente RCON async (`src/rcon.rs`) con:
+- [x] Estructura de módulos, `config.rs` y CLI con `clap`.
+- [x] Cliente RCON async (`src/rcon.rs`) con:
   - reconexión automática,
   - `list` (jugadores online/máximo),
   - TPS dual (`/tps` en Paper/Spigot + delta `time query gametime` en Vanilla/Fabric).
-- [ ] Backend `remote` funcional de punta a punta.
-- [ ] Layout Ratatui inicial (Header, Rendimiento con sparklines, Jugadores, Consola/Prompt RCON).
+- [x] Backend `remote` funcional de punta a punta.
+- [x] Layout Ratatui inicial (Header, Rendimiento con sparklines, Jugadores, Consola/Prompt RCON).
 
 ### Fase 2 — Backends `systemd` y `docker`
 - [ ] Backend `systemd`: estado/uptime vía `systemctl`, CPU/RSS vía `/proc`, JVM Heap vía `jcmd`, lectura de `latest.log`, tamaño de mundo/regiones `.mca` y backups.
