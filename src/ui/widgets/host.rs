@@ -71,9 +71,12 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
         lines.push(Line::from(spans));
     }
 
-    // Network / Port 25565 / Tailscale
+    // Network / MC port / Tailscale
     let mut net_spans = vec![
-        Span::styled(" :25565 ", Style::default().fg(theme::SUBTEXT)),
+        Span::styled(
+            format!(" :{} ", snap.homelab.mc_port),
+            Style::default().fg(theme::SUBTEXT),
+        ),
         if snap.homelab.mc_port_open {
             Span::styled("OPEN", Style::default().fg(theme::GREEN))
         } else {

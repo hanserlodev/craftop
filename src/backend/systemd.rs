@@ -40,6 +40,36 @@ impl SystemdBackend {
         }
     }
 
+    /// Query `WorkingDirectory` of a systemd unit so `craftop` can auto-hydrate `server.properties` & logs.
+    pub async fn query_working_dir(unit: &str, user: bool) -> Option<PathBuf> {
+        let mut cmd = Command::new("systemctl");
+        if user {
+            cmd.arg("--user");
+        }
+        cmd.args(["show", unit, "--property=WorkingDirectory"]);
+
+        let out = timeout(Duration::from_secs(2), cmd.output())
+            .await
+            .ok()?
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        for line in stdout.lines() {
+            if let Some(val) = line.strip_prefix("WorkingDirectory=") {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    let path = PathBuf::from(trimmed);
+                    if path.is_dir() {
+                        return Some(path);
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// Auto-detect a systemd unit (`--user` first, then system) matching `*minecraft*`.
     pub async fn detect_minecraft_unit() -> Option<(String, bool)> {
         for user in [true, false] {

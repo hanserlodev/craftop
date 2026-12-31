@@ -125,6 +125,12 @@ pub struct HomelabConfig {
     pub playit_unit: Option<String>,
     pub tailscale_unit: Option<String>,
     pub hwmon_sensors: bool,
+    #[serde(default = "default_mc_port")]
+    pub mc_port: u16,
+}
+
+fn default_mc_port() -> u16 {
+    25565
 }
 
 impl Default for HomelabConfig {
@@ -134,6 +140,7 @@ impl Default for HomelabConfig {
             playit_unit: None,
             tailscale_unit: None,
             hwmon_sensors: true,
+            mc_port: default_mc_port(),
         }
     }
 }
@@ -183,6 +190,7 @@ pub struct ServerProperties {
     pub rcon_port: Option<u16>,
     pub rcon_password: Option<String>,
     pub enable_rcon: Option<bool>,
+    pub server_port: Option<u16>,
     pub motd: Option<String>,
 }
 
@@ -209,6 +217,9 @@ pub fn parse_server_properties(raw: &str) -> ServerProperties {
             "enable-rcon" => {
                 props.enable_rcon = val.parse::<bool>().ok();
             }
+            "server-port" => {
+                props.server_port = val.parse::<u16>().ok();
+            }
             "motd" if !val.is_empty() => {
                 props.motd = Some(val.to_string());
             }
@@ -218,31 +229,46 @@ pub fn parse_server_properties(raw: &str) -> ServerProperties {
     props
 }
 
+/// Hydrate `server_dir`, RCON credentials, and `homelab.mc_port` from a discovered server directory.
+pub fn hydrate_from_server_dir(cfg: &mut AppConfig, dir: &std::path::Path, cli_port_set: bool) {
+    if cfg.systemd.server_dir.is_none() {
+        cfg.systemd.server_dir = Some(dir.to_path_buf());
+    }
+
+    let props_path = dir.join("server.properties");
+    if let Ok(raw) = std::fs::read_to_string(&props_path) {
+        let props = parse_server_properties(&raw);
+        if cfg.rcon.password.is_empty()
+            && let Some(pw) = props.rcon_password
+        {
+            cfg.rcon.password = pw;
+        }
+        if !cli_port_set
+            && cfg.rcon.port == 25575
+            && let Some(port) = props.rcon_port
+        {
+            cfg.rcon.port = port;
+        }
+        if cfg.homelab.mc_port == 25565
+            && let Some(port) = props.server_port
+        {
+            cfg.homelab.mc_port = port;
+        }
+    }
+}
+
 /// If RCON password is still empty, attempt to read `server.properties` from `systemd.server_dir`
 /// or the current working directory.
 pub fn hydrate_rcon_from_properties(cfg: &mut AppConfig, cli_port_set: bool) {
-    if !cfg.rcon.password.is_empty() {
-        return;
-    }
-
     let mut candidates = Vec::new();
     if let Some(dir) = &cfg.systemd.server_dir {
-        candidates.push(dir.join("server.properties"));
+        candidates.push(dir.clone());
     }
-    candidates.push(PathBuf::from("server.properties"));
+    candidates.push(PathBuf::from("."));
 
-    for path in candidates {
-        if let Ok(raw) = std::fs::read_to_string(&path) {
-            let props = parse_server_properties(&raw);
-            if let Some(pw) = props.rcon_password {
-                cfg.rcon.password = pw;
-            }
-            if !cli_port_set
-                && cfg.rcon.port == 25575
-                && let Some(port) = props.rcon_port
-            {
-                cfg.rcon.port = port;
-            }
+    for dir in candidates {
+        if dir.join("server.properties").exists() {
+            hydrate_from_server_dir(cfg, &dir, cli_port_set);
             break;
         }
     }
@@ -259,12 +285,14 @@ mod tests {
 enable-rcon=true
 rcon.port=25580
 rcon.password=super_secret_123
+server-port=25566
 motd=My Homelab SMP
 "#;
         let props = parse_server_properties(raw);
         assert_eq!(props.enable_rcon, Some(true));
         assert_eq!(props.rcon_port, Some(25580));
         assert_eq!(props.rcon_password.as_deref(), Some("super_secret_123"));
+        assert_eq!(props.server_port, Some(25566));
         assert_eq!(props.motd.as_deref(), Some("My Homelab SMP"));
     }
 

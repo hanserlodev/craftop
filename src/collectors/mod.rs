@@ -288,7 +288,7 @@ async fn poll_once(
 
     // 3. Host metrics (CPU, RAM, disk, hwmon) and homelab extras
     state.host = host_collector.poll();
-    state.homelab = poll_homelab(&cfg.homelab, cfg.systemd.user).await;
+    state.homelab = poll_homelab(&cfg.homelab, &cfg.rcon.host, cfg.systemd.user).await;
 
     // 4. Slow world scan (every 60s if server_dir is configured)
     if let Some(dir) = cfg.systemd.server_dir.clone() {
