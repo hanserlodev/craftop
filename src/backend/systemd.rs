@@ -40,6 +40,41 @@ impl SystemdBackend {
         }
     }
 
+    /// Auto-detect a systemd unit (`--user` first, then system) matching `*minecraft*`.
+    pub async fn detect_minecraft_unit() -> Option<(String, bool)> {
+        for user in [true, false] {
+            let mut cmd = Command::new("systemctl");
+            if user {
+                cmd.arg("--user");
+            }
+            cmd.args([
+                "list-unit-files",
+                "--type=service",
+                "--no-legend",
+                "--no-pager",
+            ]);
+
+            let Ok(Ok(out)) = timeout(Duration::from_secs(2), cmd.output()).await else {
+                continue;
+            };
+            if !out.status.success() {
+                continue;
+            }
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            for line in stdout.lines() {
+                let Some(unit_name) = line.split_whitespace().next() else {
+                    continue;
+                };
+                let lower = unit_name.to_ascii_lowercase();
+                if lower.contains("minecraft") && lower.ends_with(".service") {
+                    let clean = unit_name.trim_end_matches(".service").to_string();
+                    return Some((clean, user));
+                }
+            }
+        }
+        None
+    }
+
     async fn run_systemctl(&self, args: &[&str]) -> Result<String> {
         let mut cmd = Command::new("systemctl");
         if self.user {
