@@ -1,6 +1,7 @@
 //! Server backends: Docker (`itzg/minecraft-server`), systemd, and remote RCON.
 
 pub mod remote;
+pub mod systemd;
 
 use crate::config::BackendKind;
 use anyhow::Result;
