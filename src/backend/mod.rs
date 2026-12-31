@@ -1,5 +1,6 @@
 //! Server backends: Docker (`itzg/minecraft-server`), systemd, and remote RCON.
 
+pub mod docker;
 pub mod remote;
 pub mod systemd;
 
