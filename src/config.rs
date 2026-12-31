@@ -237,10 +237,11 @@ pub fn hydrate_rcon_from_properties(cfg: &mut AppConfig, cli_port_set: bool) {
             if let Some(pw) = props.rcon_password {
                 cfg.rcon.password = pw;
             }
-            if !cli_port_set && cfg.rcon.port == 25575 {
-                if let Some(port) = props.rcon_port {
-                    cfg.rcon.port = port;
-                }
+            if !cli_port_set
+                && cfg.rcon.port == 25575
+                && let Some(port) = props.rcon_port
+            {
+                cfg.rcon.port = port;
             }
             break;
         }

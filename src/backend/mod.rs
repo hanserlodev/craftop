@@ -53,6 +53,7 @@ pub struct ProcessMetrics {
 
 #[async_trait]
 pub trait ServerBackend: Send + Sync {
+    #[allow(dead_code)]
     fn kind(&self) -> BackendKind;
     fn label(&self) -> String;
     async fn status(&self) -> Result<ServiceStatus>;
