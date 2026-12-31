@@ -40,6 +40,36 @@ impl SystemdBackend {
         }
     }
 
+    /// Query `WorkingDirectory` of a systemd unit so `craftop` can auto-hydrate `server.properties` & logs.
+    pub async fn query_working_dir(unit: &str, user: bool) -> Option<PathBuf> {
+        let mut cmd = Command::new("systemctl");
+        if user {
+            cmd.arg("--user");
+        }
+        cmd.args(["show", unit, "--property=WorkingDirectory"]);
+
+        let out = timeout(Duration::from_secs(2), cmd.output())
+            .await
+            .ok()?
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        for line in stdout.lines() {
+            if let Some(val) = line.strip_prefix("WorkingDirectory=") {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    let path = PathBuf::from(trimmed);
+                    if path.is_dir() {
+                        return Some(path);
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// Auto-detect a systemd unit (`--user` first, then system) matching `*minecraft*`.
     pub async fn detect_minecraft_unit() -> Option<(String, bool)> {
         for user in [true, false] {
@@ -171,10 +201,7 @@ impl ServerBackend for SystemdBackend {
         if let Some(dir) = &self.server_dir {
             let latest = dir.join("logs").join("latest.log");
             if latest.exists() {
-                let raw = tokio::fs::read_to_string(&latest).await?;
-                let all: Vec<&str> = raw.lines().collect();
-                let start = all.len().saturating_sub(lines);
-                return Ok(all[start..].iter().map(|s| (*s).to_string()).collect());
+                return crate::backend::tail_file_lines(&latest, lines).await;
             }
         }
 

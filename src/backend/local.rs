@@ -89,10 +89,7 @@ impl ServerBackend for LocalProcessBackend {
         if let Some(dir) = &self.server_dir {
             let latest = dir.join("logs").join("latest.log");
             if latest.exists() {
-                let raw = tokio::fs::read_to_string(&latest).await?;
-                let all: Vec<&str> = raw.lines().collect();
-                let start = all.len().saturating_sub(lines);
-                return Ok(all[start..].iter().map(|s| (*s).to_string()).collect());
+                return crate::backend::tail_file_lines(&latest, lines).await;
             }
         }
         Ok(Vec::new())

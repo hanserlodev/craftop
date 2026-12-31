@@ -7,9 +7,6 @@ mod ui;
 use anyhow::Result;
 use clap::Parser;
 use config::CliArgs;
-use rcon::RconClient;
-use std::sync::Arc;
-use tokio::sync::Mutex;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -21,15 +18,8 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let cfg = config::load(&args)?;
-
-    let rcon = Arc::new(Mutex::new(RconClient::new(
-        cfg.rcon.host.clone(),
-        cfg.rcon.port,
-        cfg.rcon.password.clone(),
-    )));
-
-    let backend = backend::resolve_backend(&cfg, &args, Arc::clone(&rcon)).await?;
+    let mut cfg = config::load(&args)?;
+    let (backend, rcon) = backend::resolve_backend(&mut cfg, &args).await?;
 
     // Restore terminal cleanly if a panic occurs while in raw mode
     let default_hook = std::panic::take_hook();
@@ -40,5 +30,6 @@ async fn main() -> Result<()> {
     }));
 
     let handle = collectors::spawn_collector(cfg, backend, rcon);
-    ui::run(handle)
+    tokio::task::spawn_blocking(move || ui::run(handle)).await??;
+    Ok(())
 }

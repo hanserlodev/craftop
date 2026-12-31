@@ -18,13 +18,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct DockerBackend {
     docker: Docker,
     container: String,
+    /// Previous `(container_cpu_total, system_cpu)` sample for delta computation.
+    prev_cpu: tokio::sync::Mutex<Option<(u64, u64)>>,
 }
 
 impl DockerBackend {
     pub fn connect(container: String) -> Result<Self> {
         let docker = Docker::connect_with_local_defaults()
             .context("failed to connect to local Docker daemon")?;
-        Ok(Self { docker, container })
+        Ok(Self {
+            docker,
+            container,
+            prev_cpu: tokio::sync::Mutex::new(None),
+        })
     }
 
     /// Auto-detect a container whose image or name contains `minecraft` (running preferred).
@@ -118,13 +124,25 @@ impl ServerBackend for DockerBackend {
         };
         let stats = first.context("failed to read Docker container stats")?;
 
-        let cpu_percent = compute_docker_cpu_percent(
-            stats.cpu_stats.cpu_usage.total_usage,
-            stats.precpu_stats.cpu_usage.total_usage,
-            stats.cpu_stats.system_cpu_usage.unwrap_or(0),
-            stats.precpu_stats.system_cpu_usage.unwrap_or(0),
-            stats.cpu_stats.online_cpus.unwrap_or(1),
-        );
+        let cur_cpu = stats.cpu_stats.cpu_usage.total_usage;
+        let cur_sys = stats.cpu_stats.system_cpu_usage.unwrap_or(0);
+        let online = stats.cpu_stats.online_cpus.unwrap_or(1);
+        let cpu_percent = {
+            let mut prev = self.prev_cpu.lock().await;
+            let pct = match *prev {
+                Some((pc, ps)) => compute_docker_cpu_percent(cur_cpu, pc, cur_sys, ps, online),
+                None if stats.precpu_stats.cpu_usage.total_usage > 0 => compute_docker_cpu_percent(
+                    cur_cpu,
+                    stats.precpu_stats.cpu_usage.total_usage,
+                    cur_sys,
+                    stats.precpu_stats.system_cpu_usage.unwrap_or(0),
+                    online,
+                ),
+                None => None,
+            };
+            *prev = Some((cur_cpu, cur_sys));
+            pct
+        };
 
         let rss_bytes = stats.memory_stats.usage.map(|usage| {
             let cache = match stats.memory_stats.stats {

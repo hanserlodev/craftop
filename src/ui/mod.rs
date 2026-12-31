@@ -45,6 +45,31 @@ impl PendingAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsoleTab {
+    All,
+    Logs,
+    Rcon,
+}
+
+impl ConsoleTab {
+    pub fn next(self) -> Self {
+        match self {
+            Self::All => Self::Logs,
+            Self::Logs => Self::Rcon,
+            Self::Rcon => Self::All,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Logs => "Logs",
+            Self::Rcon => "RCON",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputMode {
     Normal,
     Command,
@@ -54,6 +79,8 @@ pub enum InputMode {
 
 struct UiState {
     mode: InputMode,
+    tab: ConsoleTab,
+    scroll_offset: usize,
     input: String,
     log_filter: String,
     history: Vec<String>,
@@ -64,6 +91,8 @@ impl UiState {
     fn new() -> Self {
         Self {
             mode: InputMode::Normal,
+            tab: ConsoleTab::All,
+            scroll_offset: 0,
             input: String::new(),
             log_filter: String::new(),
             history: Vec::new(),
@@ -134,7 +163,17 @@ fn run_loop(
 
     loop {
         let snap: ServerSnapshot = snapshot_rx.borrow().clone();
-        terminal.draw(|frame| draw_ui(frame, &snap, ui.mode, &ui.input, &ui.log_filter))?;
+        terminal.draw(|frame| {
+            draw_ui(
+                frame,
+                &snap,
+                ui.mode,
+                &ui.input,
+                &ui.log_filter,
+                ui.tab,
+                ui.scroll_offset,
+            )
+        })?;
 
         if event::poll(Duration::from_millis(50))?
             && let Event::Key(key) = event::read()?
@@ -161,6 +200,26 @@ fn run_loop(
                     }
                     KeyCode::Esc => {
                         ui.log_filter.clear();
+                        ui.scroll_offset = 0;
+                    }
+                    KeyCode::Tab => {
+                        ui.tab = ui.tab.next();
+                        ui.scroll_offset = 0;
+                    }
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        ui.scroll_offset = ui.scroll_offset.saturating_add(1);
+                    }
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        ui.scroll_offset = ui.scroll_offset.saturating_sub(1);
+                    }
+                    KeyCode::PageUp => {
+                        ui.scroll_offset = ui.scroll_offset.saturating_add(10);
+                    }
+                    KeyCode::PageDown => {
+                        ui.scroll_offset = ui.scroll_offset.saturating_sub(10);
+                    }
+                    KeyCode::End | KeyCode::Char('G') => {
+                        ui.scroll_offset = 0;
                     }
                     KeyCode::Char('r') => {
                         let _ = cmd_tx.send(CollectorCommand::RefreshNow);
@@ -231,12 +290,15 @@ fn run_loop(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_ui(
     frame: &mut ratatui::Frame,
     snap: &ServerSnapshot,
     mode: InputMode,
     input: &str,
     log_filter: &str,
+    tab: ConsoleTab,
+    scroll_offset: usize,
 ) {
     let area = frame.area();
     let root = Layout::default()
@@ -273,5 +335,14 @@ fn draw_ui(
         widgets::players::render(frame, mid[1], snap);
     }
 
-    widgets::logs::render(frame, root[2], snap, mode, input, log_filter);
+    widgets::logs::render(
+        frame,
+        root[2],
+        snap,
+        mode,
+        input,
+        log_filter,
+        tab,
+        scroll_offset,
+    );
 }

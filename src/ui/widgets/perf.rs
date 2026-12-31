@@ -69,12 +69,38 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
     };
     frame.render_widget(Paragraph::new(tps_line), chunks[0]);
 
-    // 2. TPS sparkline (scaled x10, max = 200 -> 20.0 TPS)
-    let spark = Sparkline::default()
-        .data(&snap.tps_history)
-        .max(200)
-        .style(Style::default().fg(spark_color));
-    frame.render_widget(spark, chunks[1]);
+    // 2. Sparklines: TPS (and CPU side-by-side when backend provides CPU history)
+    if snap.cpu_history.is_empty() {
+        let spark = Sparkline::default()
+            .data(&snap.tps_history)
+            .max(200)
+            .style(Style::default().fg(spark_color));
+        frame.render_widget(spark, chunks[1]);
+    } else {
+        let spark_cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
+            .split(chunks[1]);
+
+        let tps_spark = Sparkline::default()
+            .data(&snap.tps_history)
+            .max(200)
+            .style(Style::default().fg(spark_color));
+        frame.render_widget(tps_spark, spark_cols[0]);
+
+        let max_cpu = snap
+            .cpu_history
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(1000)
+            .max(1000);
+        let cpu_spark = Sparkline::default()
+            .data(&snap.cpu_history)
+            .max(max_cpu)
+            .style(Style::default().fg(theme::CYAN));
+        frame.render_widget(cpu_spark, spark_cols[1]);
+    }
 
     // 3. Process CPU / RAM / JVM Heap / Net IO / PID summary
     let cpu_str = snap

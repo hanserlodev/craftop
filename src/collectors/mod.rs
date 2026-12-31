@@ -51,7 +51,8 @@ pub struct ServerSnapshot {
     pub homelab: HomelabStatus,
     pub cpu_history: Vec<u64>,
     pub ram_history: Vec<u64>,
-    pub console: Vec<ConsoleEntry>,
+    pub server_logs: Vec<ConsoleEntry>,
+    pub rcon_console: Vec<ConsoleEntry>,
 }
 
 impl ServerSnapshot {
@@ -71,9 +72,12 @@ impl ServerSnapshot {
             homelab: HomelabStatus::default(),
             cpu_history: Vec::with_capacity(HISTORY_LEN),
             ram_history: Vec::with_capacity(HISTORY_LEN),
-            console: vec![ConsoleEntry {
+            server_logs: Vec::new(),
+            rcon_console: vec![ConsoleEntry {
                 kind: ConsoleLineKind::System,
-                text: "craftop initialized — press ':' for RCON or '/' to filter logs".to_string(),
+                text:
+                    "craftop initialized — ':' RCON, '/' filter, Tab switch view, PgUp/PgDn scroll"
+                        .to_string(),
             }],
         }
     }
@@ -111,7 +115,8 @@ pub fn spawn_collector(
         let mut tps_ring: VecDeque<u64> = VecDeque::with_capacity(HISTORY_LEN);
         let mut cpu_ring: VecDeque<u64> = VecDeque::with_capacity(HISTORY_LEN);
         let mut ram_ring: VecDeque<u64> = VecDeque::with_capacity(HISTORY_LEN);
-        let mut console_ring: VecDeque<ConsoleEntry> = state.console.iter().cloned().collect();
+        let mut logs_ring: VecDeque<ConsoleEntry> = VecDeque::with_capacity(MAX_CONSOLE_LINES);
+        let mut rcon_ring: VecDeque<ConsoleEntry> = state.rcon_console.iter().cloned().collect();
 
         let refresh_ms = cfg.general.refresh_ms.max(500);
         let mut ticker = tokio::time::interval(Duration::from_millis(refresh_ms));
@@ -130,7 +135,7 @@ pub fn spawn_collector(
                         &mut tps_ring,
                         &mut cpu_ring,
                         &mut ram_ring,
-                        &mut console_ring,
+                        &mut logs_ring,
                     ).await;
                     let _ = snapshot_tx.send(state.clone());
                 }
@@ -144,7 +149,7 @@ pub fn spawn_collector(
                             if trimmed.is_empty() {
                                 continue;
                             }
-                            push_console(&mut console_ring, ConsoleLineKind::Command, format!("> {trimmed}"));
+                            push_console(&mut rcon_ring, ConsoleLineKind::Command, format!("> {trimmed}"));
                             let res = {
                                 let mut client = rcon.lock().await;
                                 client.send(&trimmed).await
@@ -154,43 +159,43 @@ pub fn spawn_collector(
                                     state.rcon_connected = true;
                                     state.rcon_error = None;
                                     if output.trim().is_empty() {
-                                        push_console(&mut console_ring, ConsoleLineKind::System, "(ok)".to_string());
+                                        push_console(&mut rcon_ring, ConsoleLineKind::System, "(ok)".to_string());
                                     } else {
                                         for line in output.lines() {
-                                            push_console(&mut console_ring, ConsoleLineKind::Response, line.to_string());
+                                            push_console(&mut rcon_ring, ConsoleLineKind::Response, line.to_string());
                                         }
                                     }
                                 }
                                 Err(err) => {
                                     state.rcon_connected = false;
                                     state.rcon_error = Some(err.to_string());
-                                    push_console(&mut console_ring, ConsoleLineKind::Error, format!("RCON error: {err}"));
+                                    push_console(&mut rcon_ring, ConsoleLineKind::Error, format!("RCON error: {err}"));
                                 }
                             }
-                            state.console = console_ring.iter().cloned().collect();
+                            state.rcon_console = rcon_ring.iter().cloned().collect();
                             let _ = snapshot_tx.send(state.clone());
                         }
                         CollectorCommand::Start => {
-                            run_lifecycle(&mut console_ring, "start", backend.start().await);
-                            state.console = console_ring.iter().cloned().collect();
+                            run_lifecycle(&mut rcon_ring, "start", backend.start().await);
+                            state.rcon_console = rcon_ring.iter().cloned().collect();
                             let _ = snapshot_tx.send(state.clone());
                         }
                         CollectorCommand::Stop => {
-                            run_lifecycle(&mut console_ring, "stop", backend.stop().await);
-                            state.console = console_ring.iter().cloned().collect();
+                            run_lifecycle(&mut rcon_ring, "stop", backend.stop().await);
+                            state.rcon_console = rcon_ring.iter().cloned().collect();
                             let _ = snapshot_tx.send(state.clone());
                         }
                         CollectorCommand::Restart => {
-                            run_lifecycle(&mut console_ring, "restart", backend.restart().await);
-                            state.console = console_ring.iter().cloned().collect();
+                            run_lifecycle(&mut rcon_ring, "restart", backend.restart().await);
+                            state.rcon_console = rcon_ring.iter().cloned().collect();
                             let _ = snapshot_tx.send(state.clone());
                         }
                         CollectorCommand::Backup => {
                             match backend.run_backup().await {
-                                Ok(msg) => push_console(&mut console_ring, ConsoleLineKind::System, format!("backup: {msg}")),
-                                Err(err) => push_console(&mut console_ring, ConsoleLineKind::Error, format!("backup failed: {err}")),
+                                Ok(msg) => push_console(&mut rcon_ring, ConsoleLineKind::System, format!("backup: {msg}")),
+                                Err(err) => push_console(&mut rcon_ring, ConsoleLineKind::Error, format!("backup failed: {err}")),
                             }
-                            state.console = console_ring.iter().cloned().collect();
+                            state.rcon_console = rcon_ring.iter().cloned().collect();
                             let _ = snapshot_tx.send(state.clone());
                         }
                         CollectorCommand::RefreshNow => {
@@ -205,7 +210,7 @@ pub fn spawn_collector(
                                 &mut tps_ring,
                                 &mut cpu_ring,
                                 &mut ram_ring,
-                                &mut console_ring,
+                                &mut logs_ring,
                             ).await;
                             let _ = snapshot_tx.send(state.clone());
                         }
@@ -233,7 +238,7 @@ async fn poll_once(
     tps_ring: &mut VecDeque<u64>,
     cpu_ring: &mut VecDeque<u64>,
     ram_ring: &mut VecDeque<u64>,
-    console_ring: &mut VecDeque<ConsoleEntry>,
+    logs_ring: &mut VecDeque<ConsoleEntry>,
 ) {
     // 1. Poll RCON for players and TPS
     {
@@ -277,18 +282,18 @@ async fn poll_once(
         state.metrics = metrics;
     }
 
-    if let Ok(logs) = backend.tail_logs(50).await
+    if let Ok(logs) = backend.tail_logs(100).await
         && !logs.is_empty()
     {
-        console_ring.clear();
+        logs_ring.clear();
         for line in logs {
-            push_console(console_ring, ConsoleLineKind::Log, line);
+            push_console(logs_ring, ConsoleLineKind::Log, line);
         }
     }
 
     // 3. Host metrics (CPU, RAM, disk, hwmon) and homelab extras
     state.host = host_collector.poll();
-    state.homelab = poll_homelab(&cfg.homelab, cfg.systemd.user).await;
+    state.homelab = poll_homelab(&cfg.homelab, &cfg.rcon.host, cfg.systemd.user).await;
 
     // 4. Slow world scan (every 60s if server_dir is configured)
     if let Some(dir) = cfg.systemd.server_dir.clone() {
@@ -306,7 +311,7 @@ async fn poll_once(
     state.tps_history = tps_ring.iter().copied().collect();
     state.cpu_history = cpu_ring.iter().copied().collect();
     state.ram_history = ram_ring.iter().copied().collect();
-    state.console = console_ring.iter().cloned().collect();
+    state.server_logs = logs_ring.iter().cloned().collect();
 }
 
 fn push_ring(ring: &mut VecDeque<u64>, val: u64) {

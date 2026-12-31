@@ -27,7 +27,7 @@
 Download the latest tarball for `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl` from [GitHub Releases](https://github.com/hanserlodev/craftop/releases):
 
 ```bash
-tar -xzf craftop-v0.4.0-x86_64-unknown-linux-musl.tar.gz
+tar -xzf craftop-v0.5.0-x86_64-unknown-linux-musl.tar.gz
 sudo mv craftop /usr/local/bin/
 ```
 
@@ -65,6 +65,8 @@ Copy [config.example.toml](config.example.toml) to `~/.config/craftop/config.tom
 |---|---|
 | `:` or `c` | Open interactive RCON prompt (`↑`/`↓` command history, `Enter` send, `Esc` cancel) |
 | `/` | Filter console/logs live (`Enter` apply, `Esc` clear) |
+| `Tab` | Switch console view (`All` / `Logs` / `RCON`) |
+| `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, `G` | Scroll console/logs (`G` or `End` resumes live tail) |
 | `s` | Start server (double confirmation) |
 | `x` | Stop server (double confirmation) |
 | `R` | Restart server (double confirmation) |

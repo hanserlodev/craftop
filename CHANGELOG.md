@@ -4,6 +4,22 @@ All notable changes to `craftop` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-30
+
+### Fixed
+- **RCON multi-packet fragmentation**: `RconClient` now uses the Source RCON sentinel packet pattern so responses > 4096 bytes (e.g. `help`, `datapack list`) are reassembled completely without ID desync.
+- **Docker CPU% calculation**: tracks previous `(cpu_total, system_cpu)` samples across polls inside `DockerBackend` so `one_shot` stats no longer report `0.0%`.
+- **Large `latest.log` memory usage**: `tail_file_lines` seeks to the final 64 KiB of `latest.log` instead of reading the entire file every refresh tick.
+- **Auto-hydration on discovered instances**: resolves `WorkingDirectory` (systemd) or process `cwd` (local JVM) before constructing `RconClient`, automatically hydrating `server_dir`, `rcon.password`, `rcon.port`, and `server-port`.
+- **RCON output persistence**: separated `server_logs` and `rcon_console` buffers so periodic log tailing never overwrites RCON command responses or backup messages.
+
+### Added
+- **Console view tabs (`Tab`)**: cycle between `All`, `Logs`, and `RCON` views.
+- **Manual log scrolling**: `↑`/`↓`, `j`/`k`, `PgUp`/`PgDn`, and `End`/`G` to pause auto-follow and inspect stacktraces/crashes.
+- **Side-by-side TPS & CPU sparklines** in the Performance panel when process CPU history is available.
+- **Dynamic Minecraft port probe** in `Host & Homelab` panel (reads `server-port` from `server.properties` or `[homelab].mc_port`).
+- **Non-blocking UI runner**: runs Ratatui/crossterm loop via `tokio::task::spawn_blocking` so 1-vCPU hosts never starve async collectors.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

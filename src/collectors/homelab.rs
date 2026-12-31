@@ -6,15 +6,32 @@ use tokio::net::TcpStream;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct HomelabStatus {
     pub lazymc_state: Option<String>,
     pub playit_state: Option<String>,
     pub tailscale_ip: Option<String>,
+    pub mc_port: u16,
     pub mc_port_open: bool,
 }
 
-pub async fn poll_homelab(cfg: &HomelabConfig, user_systemd: bool) -> HomelabStatus {
+impl Default for HomelabStatus {
+    fn default() -> Self {
+        Self {
+            lazymc_state: None,
+            playit_state: None,
+            tailscale_ip: None,
+            mc_port: 25565,
+            mc_port_open: false,
+        }
+    }
+}
+
+pub async fn poll_homelab(
+    cfg: &HomelabConfig,
+    probe_host: &str,
+    user_systemd: bool,
+) -> HomelabStatus {
     let lazymc_state = match &cfg.lazymc_unit {
         Some(unit) => query_unit_active(unit, user_systemd).await,
         None => None,
@@ -26,12 +43,14 @@ pub async fn poll_homelab(cfg: &HomelabConfig, user_systemd: bool) -> HomelabSta
     };
 
     let tailscale_ip = query_tailscale_ip().await;
-    let mc_port_open = probe_tcp("127.0.0.1:25565").await;
+    let addr = format!("{probe_host}:{}", cfg.mc_port);
+    let mc_port_open = probe_tcp(&addr).await;
 
     HomelabStatus {
         lazymc_state,
         playit_state,
         tailscale_ip,
+        mc_port: cfg.mc_port,
         mc_port_open,
     }
 }
