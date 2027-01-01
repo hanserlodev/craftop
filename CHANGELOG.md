@@ -4,6 +4,12 @@ All notable changes to `craftop` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-31
+
+### Fixed
+- **Automatic `systemd` scope detection (`--user` vs system)**: running `craftop --backend systemd --unit <name>` now probes `LoadState=loaded` across both `--user` and system scopes automatically, ensuring `WorkingDirectory`, `server.properties`, `latest.log`, and world `.mca` stats hydrate even without a config file.
+- **Compact 80-column header**: prevents `● ONLINE/OFFLINE` and `RCON: OK/OFF` indicators from being clipped on narrow 80-column terminals.
+
 ## [0.5.0] - 2026-12-30
 
 ### Fixed
