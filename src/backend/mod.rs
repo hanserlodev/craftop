@@ -103,7 +103,11 @@ pub async fn resolve_backend(
         }
         BackendKind::Systemd => {
             let (unit, user) = match &cfg.systemd.unit {
-                Some(u) => (u.clone(), cfg.systemd.user),
+                Some(u) => {
+                    let resolved_user = SystemdBackend::resolve_unit_scope(u, cfg.systemd.user).await;
+                    cfg.systemd.user = resolved_user;
+                    (u.clone(), resolved_user)
+                }
                 None => SystemdBackend::detect_minecraft_unit()
                     .await
                     .ok_or_else(|| {

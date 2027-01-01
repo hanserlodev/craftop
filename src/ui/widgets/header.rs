@@ -20,34 +20,60 @@ pub fn render(frame: &mut Frame, area: Rect, snap: &ServerSnapshot) {
         _ => format!("● {} ", snap.status.label()),
     };
 
-    let line = Line::from(vec![
-        Span::styled(
-            format!(" craftop v{} ", env!("CARGO_PKG_VERSION")),
-            Style::default()
-                .fg(theme::MAUVE)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("│ ", Style::default().fg(theme::BORDER)),
-        Span::styled(
-            &snap.server_name,
-            Style::default()
-                .fg(theme::TEXT)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            format!("  [{}]  ", snap.backend_label),
-            Style::default().fg(theme::SUBTEXT),
-        ),
-        Span::styled("│ ", Style::default().fg(theme::BORDER)),
-        Span::styled(
-            status_text,
-            Style::default()
-                .fg(status_color)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("│ ", Style::default().fg(theme::BORDER)),
-        rcon_span,
-    ]);
+    let line = if area.width < 95 {
+        // Compact header for 80-column terminals so status & RCON are never clipped
+        Line::from(vec![
+            Span::styled(
+                format!(" craftop {} ", env!("CARGO_PKG_VERSION")),
+                Style::default()
+                    .fg(theme::MAUVE)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("│ ", Style::default().fg(theme::BORDER)),
+            Span::styled(
+                format!("[{}] ", snap.backend_label),
+                Style::default().fg(theme::SUBTEXT),
+            ),
+            Span::styled("│ ", Style::default().fg(theme::BORDER)),
+            Span::styled(
+                status_text,
+                Style::default()
+                    .fg(status_color)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("│ ", Style::default().fg(theme::BORDER)),
+            rcon_span,
+        ])
+    } else {
+        Line::from(vec![
+            Span::styled(
+                format!(" craftop v{} ", env!("CARGO_PKG_VERSION")),
+                Style::default()
+                    .fg(theme::MAUVE)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("│ ", Style::default().fg(theme::BORDER)),
+            Span::styled(
+                &snap.server_name,
+                Style::default()
+                    .fg(theme::TEXT)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("  [{}]  ", snap.backend_label),
+                Style::default().fg(theme::SUBTEXT),
+            ),
+            Span::styled("│ ", Style::default().fg(theme::BORDER)),
+            Span::styled(
+                status_text,
+                Style::default()
+                    .fg(status_color)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("│ ", Style::default().fg(theme::BORDER)),
+            rcon_span,
+        ])
+    };
 
     let block = Block::default()
         .borders(Borders::ALL)
