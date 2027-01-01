@@ -40,6 +40,27 @@ impl SystemdBackend {
         }
     }
 
+    /// Detect whether `unit` exists in system scope or `--user` scope.
+    /// Prefers `preferred_user` first, falling back to the other scope if `LoadState=not-found`.
+    pub async fn resolve_unit_scope(unit: &str, preferred_user: bool) -> bool {
+        for user in [preferred_user, !preferred_user] {
+            let mut cmd = Command::new("systemctl");
+            if user {
+                cmd.arg("--user");
+            }
+            cmd.args(["show", unit, "--property=LoadState"]);
+            if let Ok(Ok(out)) = timeout(Duration::from_secs(2), cmd.output()).await
+                && out.status.success()
+            {
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                if stdout.lines().any(|l| l.trim() == "LoadState=loaded") {
+                    return user;
+                }
+            }
+        }
+        preferred_user
+    }
+
     /// Query `WorkingDirectory` of a systemd unit so `craftop` can auto-hydrate `server.properties` & logs.
     pub async fn query_working_dir(unit: &str, user: bool) -> Option<PathBuf> {
         let mut cmd = Command::new("systemctl");
