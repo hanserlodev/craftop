@@ -205,6 +205,10 @@ fn discover_local_processes(claimed_pids: &HashSet<u32>) -> Vec<DiscoveredInstan
 
     let mut out = Vec::new();
     for (pid, proc_info) in sys.processes() {
+        // Skip OS threads (e.g. JVM worker threads) so each server process appears once
+        if proc_info.thread_kind().is_some() {
+            continue;
+        }
         let pid_u32 = pid.as_u32();
         if claimed_pids.contains(&pid_u32) {
             continue;
